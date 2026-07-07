@@ -231,6 +231,18 @@ Python driver that orchestrates HEIR lowering, GPU lowering, execution,
 comparison, and timing. IREE is the backup if the upstream lowering route hits
 one of the fallback triggers above.
 
+The sandbox harness entrypoint is:
+
+```text
+bazel run //sandbox:gpu_mvp_harness -- probe
+bazel run //sandbox:gpu_mvp_harness -- lower --allow-planned-gpu-failure
+```
+
+The `lower` command writes a manifest, CPU-reference IR, planned-GPU IR, stderr
+logs, and a lowering report to `/tmp/heir_gpu_mvp` by default. The
+`--allow-planned-gpu-failure` flag is useful until the sandbox
+`--polynomial-apply-coeff-to-forall` pass exists.
+
 The harness boundary should use explicit component x coefficient x limb buffers.
 This layout exposes the physical ciphertext structure needed by the GPU path
 and gives the CPU/GPU comparison a simple shared representation. The polynomial

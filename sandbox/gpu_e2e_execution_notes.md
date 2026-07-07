@@ -50,6 +50,25 @@ Use a Python driver for the MVP harness. The driver should orchestrate:
 Keep any C++ or CUDA runtime shim as small as possible and call it from the
 Python driver only when MLIR runner-style execution is insufficient.
 
+Current entrypoint:
+
+```text
+bazel run //sandbox:gpu_mvp_harness -- probe
+bazel run //sandbox:gpu_mvp_harness -- lower --allow-planned-gpu-failure
+```
+
+The harness currently writes:
+
+```text
+/tmp/heir_gpu_mvp/manifest.json
+/tmp/heir_gpu_mvp/cpu_reference.mlir
+/tmp/heir_gpu_mvp/planned_gpu.mlir
+/tmp/heir_gpu_mvp/lowering_report.json
+```
+
+It also has a `compare` subcommand for exact comparison of future CPU/GPU JSON
+runner outputs.
+
 ## Data Layout
 
 Use explicit component x coefficient x limb buffers at the harness boundary.
