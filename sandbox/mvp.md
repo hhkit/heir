@@ -11,7 +11,7 @@ MVP?
 1. polynomial.apply_coefficientwise -> scf.forall
 2. horizontal kernel fusion of polynomial.apply_coefficientwise with shared prime sequences
 3. lower pointwise polynomial ops without confusing domains:
-   - coeff-form mul_scalar/sub/add can canonicalize through polynomial.apply_coefficientwise
+   - coeff-form mul_scalar/sub/add canonicalize through polynomial.apply_coefficientwise
    - eval-form pointwise ops need slot-parallel lowering, not apply_coefficientwise
 4. implement fusion interface? (maybe need to fix, only supports vertical fusion)
 5. innermost loop should be across limb, but RNS ops operate on multiple limbs

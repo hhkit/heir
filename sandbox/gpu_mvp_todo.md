@@ -14,24 +14,25 @@ run end-to-end on an RTX 5090.
   and rewrites coefficient-form `polynomial.apply_coefficientwise` to
   `scf.forall` while preserving the surrounding polynomial type contract with
   `polynomial.to_tensor` and `polynomial.from_tensor`.
+- `--polynomial-normalize-coeff-pointwise` exists, implemented by
+  [`lib/Dialect/Polynomial/Transforms/PolynomialNormalizeCoeffPointwise.cpp`](../lib/Dialect/Polynomial/Transforms/PolynomialNormalizeCoeffPointwise.cpp),
+  and rewrites coefficient-form `polynomial.add`, `polynomial.sub`, and
+  `polynomial.mul_scalar` to `polynomial.apply_coefficientwise`.
 - Positive lit coverage for `apply_coefficientwise -> scf.forall` lives in
   [`tests/Dialect/Polynomial/Transforms/apply_coeff_to_forall.mlir`](../tests/Dialect/Polynomial/Transforms/apply_coeff_to_forall.mlir)
   and covers semantic `rns.convert_basis`, lowered basis-conversion-like bodies,
   simple modular arithmetic bodies, an index-dependent body that cannot be
-  hoisted out of the forall, and eval-form inputs that must remain unchanged.
+  hoisted out of the forall, and verifier coverage for rejecting eval-form
+  `polynomial.apply_coefficientwise`.
+- Positive lit coverage for coeff-form named pointwise normalization lives in
+  [`tests/Dialect/Polynomial/Transforms/normalize_coeff_pointwise.mlir`](../tests/Dialect/Polynomial/Transforms/normalize_coeff_pointwise.mlir).
 - `bazel run //sandbox:gpu_mvp_harness -- lower` is implemented by
   [`sandbox/gpu_mvp_harness.py`](gpu_mvp_harness.py) and produces the
   CPU-reference IR and planned GPU IR in `/tmp/heir_gpu_mvp`.
 
 ## TODO
 
-1. Lower named pointwise polynomial ops without confusing domains.
-   - Add `--polynomial-normalize-coeff-pointwise` before
-     `--polynomial-apply-coeff-to-forall` in the planned GPU pass sequence once
-     the normalization pass exists.
-   - For coeff-form `polynomial.add`, `polynomial.sub`, and
-     `polynomial.mul_scalar`, lower or canonicalize through the same
-     coefficient-region abstraction as `polynomial.apply_coefficientwise`.
+1. Lower eval-form named pointwise polynomial ops without confusing domains.
    - For eval-form `polynomial.mul`, `polynomial.add`, `polynomial.sub`, and
      `polynomial.mul_scalar`, add a GPU-compatible slot-parallel lowering that
      does not alias `polynomial.apply_coefficientwise`.

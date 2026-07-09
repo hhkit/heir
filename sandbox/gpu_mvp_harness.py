@@ -200,6 +200,7 @@ def pipeline_command(
 def planned_gpu_flags(gpu_pass: str) -> list[str]:
   return [
       *COMMON_RELINEARIZE_FLAGS,
+      "--polynomial-normalize-coeff-pointwise",
       gpu_pass,
       "--rns-lower-convert-basis",
       "--convert-elementwise-to-affine",
@@ -368,7 +369,10 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
   parser.add_argument(
       "--gpu-pass",
       default=DEFAULT_GPU_PASS,
-      help="Sandbox pass used for the planned GPU lowering path.",
+      help=(
+          "Sandbox coefficient-region lowering pass used after "
+          "--polynomial-normalize-coeff-pointwise."
+      ),
   )
 
 

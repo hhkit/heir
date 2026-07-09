@@ -5,6 +5,7 @@
 #include "lib/Dialect/Polynomial/IR/PolynomialDialect.h"
 #include "lib/Dialect/Polynomial/Transforms/AttachNTTRoots.h"
 #include "lib/Dialect/Polynomial/Transforms/PolynomialApplyCoeffToForall.h"
+#include "lib/Dialect/Polynomial/Transforms/PolynomialNormalizeCoeffPointwise.h"
 #include "lib/Dialect/Polynomial/Transforms/PolyMulToNTT.h"
 // IWYU pragma: end_keep
 

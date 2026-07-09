@@ -49,4 +49,24 @@ def PolynomialApplyCoeffToForall : Pass <"polynomial-apply-coeff-to-forall"> {
   ];
 }
 
+def PolynomialNormalizeCoeffPointwise : Pass <"polynomial-normalize-coeff-pointwise"> {
+  let summary = "Normalize coeff-form polynomial pointwise ops to apply_coefficientwise";
+  let description = [{
+    This pass rewrites coefficient-form polynomial.add, polynomial.sub, and
+    polynomial.mul_scalar to polynomial.apply_coefficientwise. Binary ops
+    materialize the right-hand-side polynomial with polynomial.to_tensor and
+    extract the matching coefficient inside the apply_coefficientwise body.
+
+    Eval-form ops are intentionally left for a separate eval-domain slot
+    lowering path.
+  }];
+  let dependentDialects = [
+    "mlir::arith::ArithDialect",
+    "mlir::heir::mod_arith::ModArithDialect",
+    "mlir::heir::polynomial::PolynomialDialect",
+    "mlir::heir::rns::RNSDialect",
+    "mlir::tensor::TensorDialect"
+  ];
+}
+
 #endif  // LIB_DIALECT_POLYNOMIAL_TRANSFORMS_PASSES_TD_

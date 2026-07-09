@@ -157,16 +157,17 @@ ckks-decompose-relinearize
 -> lwe-to-polynomial
 -> convert-polynomial-mul-to-ntt
 -> attach-ntt-roots
+-> polynomial-normalize-coeff-pointwise
 -> polynomial-apply-coeff-to-forall
 -> rns-lower-convert-basis
 -> polynomial-to-mod-arith
 ```
 
-The executable sandbox harness should add
+The executable sandbox harness now runs
 `--polynomial-normalize-coeff-pointwise` immediately before
-`--polynomial-apply-coeff-to-forall` once that normalization pass exists. Until
-then, the harness keeps the current runnable sequence and only invokes existing
-passes.
+`--polynomial-apply-coeff-to-forall`, so coefficient-form named pointwise ops
+join the same coefficient-region lowering path as explicit
+`polynomial.apply_coefficientwise`.
 
 Use upstream MLIR GPU/NVVM lowering first. This is a good fit because upstream
 MLIR has an NVVM lowering pipeline for explicitly parallel GPU IR; the HEIR
@@ -229,7 +230,7 @@ The pass should be narrow and conservative.
    - insert the yielded coefficient into the shared output tensor.
 7. Replace the original `apply_coefficientwise` with the resulting tensor value.
 
-Before this pass, add `--polynomial-normalize-coeff-pointwise` for
+Before this pass, `--polynomial-normalize-coeff-pointwise` rewrites
 coefficient-form named polynomial pointwise operations:
 
 ```text
@@ -237,6 +238,11 @@ polynomial.add
 polynomial.sub
 polynomial.mul_scalar
 ```
+
+For binary `add` and `sub`, the normalization materializes the right-hand side
+with `polynomial.to_tensor` and extracts the matching coefficient inside the
+`apply_coefficientwise` body. Eval-form pointwise ops are intentionally not
+normalized through this path.
 
 When their operands/results are in coefficient form, these can become aliases
 of `polynomial.apply_coefficientwise`, in the same spirit that named linalg
