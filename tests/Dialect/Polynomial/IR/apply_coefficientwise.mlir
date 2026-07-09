@@ -108,3 +108,19 @@ func.func @test_invalid_yield_type(%p0 : !polynomial.polynomial<ring=#ring>) {
   } -> !polynomial.polynomial<ring=#ring>
   return
 }
+
+// -----
+
+#poly = #polynomial.int_polynomial<1 + x**1024>
+!coeff_ty = !mod_arith.int<2837465:i32>
+#ring = #polynomial.ring<coefficientType=!coeff_ty, polynomialModulus=#poly>
+!eval_poly = !polynomial.polynomial<ring=#ring, form=eval>
+
+func.func @test_eval_form_apply_coefficientwise(%p0 : !eval_poly) {
+  // expected-error@below {{'polynomial.apply_coefficientwise' op requires all polynomial operands and results to be in coefficient form}}
+  %1 = polynomial.apply_coefficientwise (%p0 : !eval_poly) {
+  ^body(%coeff: !coeff_ty, %degree: index):
+    polynomial.yield %coeff : !coeff_ty
+  } -> !eval_poly
+  return
+}

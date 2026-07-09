@@ -430,7 +430,7 @@ def Polynomial_YieldOp : Polynomial_Op<"yield", [Terminator, HasParent<"ApplyCoe
 }
 
 def Polynomial_ApplyCoefficientwiseOp : Polynomial_Op<"apply_coefficientwise", [
-    Pure, SingleBlock]> {
+    Pure, SingleBlock, FixedFormCoeff]> {
   let summary = "Apply a region to each coefficient of a polynomial.";
   let description = [{
     `polynomial.apply_coefficientwise` takes a polynomial and applies a series

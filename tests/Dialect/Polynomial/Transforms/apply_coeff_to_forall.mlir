@@ -104,3 +104,40 @@ func.func @apply_coeff_to_forall_arithmetic_body(%arg0: !poly_q0) -> !poly_q0 {
   } -> !poly_q0
   return %0 : !poly_q0
 }
+
+// -----
+
+!Zq0 = !mod_arith.int<17 : i32>
+!rns_q0 = !rns.rns<!Zq0>
+#ring_q0 = #polynomial.ring<coefficientType = !rns_q0, polynomialModulus = <1 + x**4>>
+!poly_q0 = !polynomial.polynomial<ring = #ring_q0>
+
+// CHECK: func.func @apply_coeff_to_forall_index_dependent_body
+func.func @apply_coeff_to_forall_index_dependent_body(%arg0: !poly_q0) -> !poly_q0 {
+  // CHECK: %[[INDEX_TENSOR:.*]]      = polynomial.to_tensor %{{.*}} : {{.*}} -> tensor<4x!{{.*}}>
+  // CHECK: %[[INDEX_EMPTY:.*]]       = tensor.empty() : tensor<4x!{{.*}}>
+  // CHECK: scf.forall (%[[INDEX_IV:.*]]) in (4) shared_outs(%[[INDEX_OUT:.*]] = %[[INDEX_EMPTY]]) -> (tensor<4x!{{.*}}>) {
+  // CHECK:   %[[INDEX_COEFF:.*]]     = tensor.extract %[[INDEX_TENSOR]][%[[INDEX_IV]]] : tensor<4x!{{.*}}>
+  // CHECK:   %[[INDEX_RESIDUE:.*]]   = rns.extract_residue %[[INDEX_COEFF]] {index = 0 : index} : !{{.*}} -> !{{.*}}
+  // CHECK:   %[[INDEX_CAST:.*]]      = arith.index_cast %[[INDEX_IV]] : index to i32
+  // CHECK:   %[[INDEX_ENCAP:.*]]     = mod_arith.encapsulate %[[INDEX_CAST]] : i32 -> !{{.*}}
+  // CHECK:   %[[INDEX_REDUCED:.*]]   = mod_arith.reduce %[[INDEX_ENCAP]] : !{{.*}}
+  // CHECK:   %[[INDEX_SUM:.*]]       = mod_arith.add %[[INDEX_RESIDUE]], %[[INDEX_REDUCED]] : !{{.*}}
+  // CHECK:   %[[INDEX_PACKED:.*]]    = rns.pack %[[INDEX_SUM]] : !{{.*}}
+  // CHECK:   %[[INDEX_SLICE:.*]]     = tensor.from_elements %[[INDEX_PACKED]] : tensor<1x!{{.*}}>
+  // CHECK:   scf.forall.in_parallel {
+  // CHECK:     tensor.parallel_insert_slice %[[INDEX_SLICE]] into %[[INDEX_OUT]][%[[INDEX_IV]]] [1] [1] : tensor<1x!{{.*}}> into tensor<4x!{{.*}}>
+  // CHECK:   }
+  // CHECK: }
+  %0 = polynomial.apply_coefficientwise(%arg0 : !poly_q0) {
+  ^bb0(%coeff: !rns_q0, %i: index):
+    %1 = rns.extract_residue %coeff {index = 0 : index} : !rns_q0 -> !Zq0
+    %2 = arith.index_cast %i : index to i32
+    %3 = mod_arith.encapsulate %2 : i32 -> !Zq0
+    %4 = mod_arith.reduce %3 : !Zq0
+    %5 = mod_arith.add %1, %4 : !Zq0
+    %6 = rns.pack %5 : !Zq0
+    polynomial.yield %6 : !rns_q0
+  } -> !poly_q0
+  return %0 : !poly_q0
+}

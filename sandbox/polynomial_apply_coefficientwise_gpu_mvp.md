@@ -12,9 +12,9 @@ end-to-end on an RTX 5090. This is a sandbox spike: correctness and a baseline
 GPU timing matter more than a stable backend architecture.
 
 Although `polynomial.apply_coefficientwise` is the first kernel boundary, the
-relinearization snapshots show that full E2E also needs NTT/INTT, eval-form pointwise
-arithmetic, tensor layout plumbing, RNS slicing/packing, and correct wide
-modular multiplication.
+relinearization snapshots show that full E2E also needs NTT/INTT, eval-form
+pointwise arithmetic, tensor layout plumbing, RNS slicing/packing, and correct
+wide modular multiplication.
 
 ## Starting Pipeline
 
@@ -66,6 +66,15 @@ rns.extract_slice
 tensor.extract / extract_slice / from_elements / reshape / concat
 ```
 
+Eval/NTT form is still preferred for multiplication-heavy polynomial work:
+`polynomial.mul` becomes pointwise over evaluation slots after NTT. That does
+not mean `polynomial.apply_coefficientwise` should lower eval-form inputs as if
+they were coefficients. The operation's region receives a coefficient and a
+degree/index, so this pass must treat it as coefficient-domain semantics. If a
+value is in eval form, the pipeline should either convert it back to coeff form
+before this pass or use a separate eval-slot-parallel lowering with explicit
+semantics.
+
 Today `PolynomialToModArith` lowers this to a sequential `scf.for` with
 `tensor.extract` and `tensor.insert`. The GPU MVP should replace that lowering
 for `apply_coefficientwise` with an `scf.forall`-based lowering before
@@ -79,6 +88,69 @@ the `forall` around the already-expanded scalar body.
 ## Proposed MVP Pipeline
 
 ```text
+                    +--------------------------------+
+                    | scheme-to-polynomial lowering  |
+                    | ckks-decompose-relinearize     |
+                    | -> ckks-to-lwe                 |
+                    | -> lwe-decompose               |
+                    | -> lwe-to-polynomial           |
+                    +--------------------------------+
+                                    |
+                                    v
+                    +--------------------------------+
+                    | polynomial-domain preparation  |
+                    | convert-polynomial-mul-to-ntt  |
+                    | -> attach-ntt-roots            |
+                    | -> normalize-coeff-pointwise   |
+                    +--------------------------------+
+                                    |
+                                    v
+                    +--------------------------------+
+                    | polynomial op-classification   |
+                    +--------------------------------+
+                                    |
+              +---------------------+---------------------+
+              |                     |                     |
+              v                     v                     v
+    +--------------------+ +--------------------+ +--------------------+
+    | coeff-domain maps  | | eval-domain maps   | | domain transforms  |
+    | apply_coeffwise    | | eval mul/add/sub   | | polynomial.ntt     |
+    | coeff add/sub      | | eval mul_scalar    | | polynomial.intt    |
+    | coeff mul_scalar   | |                    | |                    |
+    +--------------------+ +--------------------+ +--------------------+
+              |                     |                     |
+              v                     v                     v
+    +--------------------+ +--------------------+ +--------------------+
+    | polynomial-apply-  | | slot-parallel      | | staged transform   |
+    | coeff-to-forall    | | tensor/scf.forall  | | lowering           |
+    +--------------------+ +--------------------+ +--------------------+
+              |                     |                     |
+              +---------------------+---------------------+
+                                    |
+                                    v
+                    +--------------------------------+
+                    | shared tensor/scf/rns/arith IR |
+                    | rns-lower-convert-basis        |
+                    | -> polynomial-to-mod-arith     |
+                    +--------------------------------+
+                                    |
+                                    v
+                    +--------------------------------+
+                    | GPU execution lowering         |
+                    | upstream MLIR GPU/NVVM         |
+                    | -> sandbox runtime harness     |
+                    +--------------------------------+
+```
+
+The executable pass sequence is still serial, but the polynomial lowering phase
+should be designed as a fork/join over disjoint polynomial op classes:
+coefficient-domain maps, eval-domain pointwise maps, and NTT/INTT domain
+transforms. Structural materialization through tensors is the shared lowering
+substrate used by those branches rather than a fourth compute branch.
+
+The current harness sequence is:
+
+```text
 ckks-decompose-relinearize
 -> ckks-to-lwe
 -> lwe-decompose
@@ -86,11 +158,15 @@ ckks-decompose-relinearize
 -> convert-polynomial-mul-to-ntt
 -> attach-ntt-roots
 -> polynomial-apply-coeff-to-forall
--> gpu-compatible lowering for NTT/INTT and eval-form pointwise arithmetic
 -> rns-lower-convert-basis
--> polynomial-to-mod-arith, excluding apply_coefficientwise
--> upstream MLIR GPU/NVVM lowering and sandbox runtime harness
+-> polynomial-to-mod-arith
 ```
+
+The executable sandbox harness should add
+`--polynomial-normalize-coeff-pointwise` immediately before
+`--polynomial-apply-coeff-to-forall` once that normalization pass exists. Until
+then, the harness keeps the current runnable sequence and only invokes existing
+passes.
 
 Use upstream MLIR GPU/NVVM lowering first. This is a good fit because upstream
 MLIR has an NVVM lowering pipeline for explicitly parallel GPU IR; the HEIR
@@ -131,7 +207,9 @@ The pass should be narrow and conservative.
 ## Pass Responsibilities
 
 1. Match `polynomial.apply_coefficientwise`.
-2. Require coefficient-form input polynomials.
+2. Require coefficient-form input polynomials. Eval-form inputs are left
+   unchanged by this pass; silently treating evaluation slots as coefficients
+   would change the meaning of the region.
 3. Require statically known polynomial degree.
 4. Convert polynomial values to tensors of coefficients:
 
@@ -151,7 +229,8 @@ The pass should be narrow and conservative.
    - insert the yielded coefficient into the shared output tensor.
 7. Replace the original `apply_coefficientwise` with the resulting tensor value.
 
-Also add a normalization step for named polynomial elementwise operations:
+Before this pass, add `--polynomial-normalize-coeff-pointwise` for
+coefficient-form named polynomial pointwise operations:
 
 ```text
 polynomial.add
@@ -159,10 +238,11 @@ polynomial.sub
 polynomial.mul_scalar
 ```
 
-These should become aliases of `polynomial.apply_coefficientwise`, in the same
-spirit that named linalg operations can be represented by `linalg.generic`.
-This gives the GPU path one coefficient-region abstraction to lower. For the
-MVP, correctness is more important than optimizing these aliases into distinct
+When their operands/results are in coefficient form, these can become aliases
+of `polynomial.apply_coefficientwise`, in the same spirit that named linalg
+operations can be represented by `linalg.generic`. This gives the coefficient
+GPU path one coefficient-region abstraction to lower. For the MVP, correctness
+is more important than optimizing these aliases into distinct
 coefficient-by-limb kernels.
 
 This pass is not responsible for `polynomial.ntt` or `polynomial.intt`. Those
@@ -173,9 +253,12 @@ existing `polynomial-to-mod-arith` expansion and GPU-mapping the resulting
 loops, or by adding dedicated sandbox GPU NTT kernels. The lowest-risk first
 route is to reuse the existing expansion and specialize later.
 
-Eval-form `polynomial.mul`, plus the named add/sub/mul-scalar operations, are
-pointwise over coefficients and RNS limbs after materialization. They should be
-handled by the aliasing path or by an equivalent elementwise tensor lowering.
+Eval-form `polynomial.mul` is pointwise over evaluation slots and RNS limbs
+after materialization. The named add/sub/mul-scalar operations can be pointwise
+in either coefficient or eval representation, but should keep their domain
+explicit so the GPU path does not confuse coefficient indices with NTT slots.
+Eval-form pointwise ops should not alias `polynomial.apply_coefficientwise`;
+they should lower through a separate slot-parallel tensor/`scf.forall` path.
 
 ## Lowering Shape
 
@@ -235,13 +318,11 @@ The sandbox harness entrypoint is:
 
 ```text
 bazel run //sandbox:gpu_mvp_harness -- probe
-bazel run //sandbox:gpu_mvp_harness -- lower --allow-planned-gpu-failure
+bazel run //sandbox:gpu_mvp_harness -- lower
 ```
 
 The `lower` command writes a manifest, CPU-reference IR, planned-GPU IR, stderr
-logs, and a lowering report to `/tmp/heir_gpu_mvp` by default. The
-`--allow-planned-gpu-failure` flag is useful until the sandbox
-`--polynomial-apply-coeff-to-forall` pass exists.
+logs, and a lowering report to `/tmp/heir_gpu_mvp` by default.
 
 The harness boundary should use explicit component x coefficient x limb buffers.
 This layout exposes the physical ciphertext structure needed by the GPU path
@@ -295,6 +376,11 @@ NTT/INTT need a different parallelization strategy. They are staged global
 coefficient transforms, not per-coefficient maps. For the MVP, it is acceptable
 to GPU-map the loop structure produced by the existing lowering before
 designing a high-performance butterfly implementation.
+
+Eval-form pointwise arithmetic should use slot-parallel work rather than the
+coefficient-region path. Coefficient-domain basis conversion and eval-domain
+pointwise multiplication can both be GPU-parallel, but they are distinct
+domains and should remain explicit in the lowering pipeline.
 
 Modular multiplication is a correctness-critical detail. The relinearization moduli are
 roughly 40-bit values, so multiplying two residues needs more than 64 bits
@@ -378,6 +464,10 @@ Defer the following until the basic kernel exists:
 - full ciphertext-level layout selection;
 - direct CUDA source emission from HEIR;
 - basic fusion of `apply_coefficientwise` kernels;
+- adding a new eval-domain generic region op such as
+  `polynomial.apply_slotwise`; direct lowering of named eval-form pointwise ops
+  is preferred for the MVP, and a new abstraction should only be reconsidered
+  if those lowerings duplicate too much logic;
 - productionizing the sandbox runtime harness.
 
 ## Success Criteria
