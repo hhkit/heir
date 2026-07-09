@@ -33,4 +33,20 @@ def AttachNTTRoots : Pass <"attach-ntt-roots"> {
   let dependentDialects = ["mlir::heir::polynomial::PolynomialDialect"];
 }
 
+def PolynomialApplyCoeffToForall : Pass <"polynomial-apply-coeff-to-forall"> {
+  let summary = "Lower polynomial.apply_coefficientwise bodies to scf.forall";
+  let description = [{
+    This pass rewrites coefficient-form polynomial.apply_coefficientwise ops to
+    expose coefficient-level parallelism through scf.forall. The rewrite keeps
+    the surrounding polynomial type contract intact by materializing the input
+    polynomial with polynomial.to_tensor and wrapping the forall result with
+    polynomial.from_tensor.
+  }];
+  let dependentDialects = [
+    "mlir::heir::polynomial::PolynomialDialect",
+    "mlir::scf::SCFDialect",
+    "mlir::tensor::TensorDialect"
+  ];
+}
+
 #endif  // LIB_DIALECT_POLYNOMIAL_TRANSFORMS_PASSES_TD_

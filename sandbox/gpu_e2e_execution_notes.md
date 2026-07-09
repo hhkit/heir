@@ -54,7 +54,7 @@ Current entrypoint:
 
 ```text
 bazel run //sandbox:gpu_mvp_harness -- probe
-bazel run //sandbox:gpu_mvp_harness -- lower --allow-planned-gpu-failure
+bazel run //sandbox:gpu_mvp_harness -- lower
 ```
 
 The harness currently writes:

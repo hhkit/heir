@@ -21,6 +21,8 @@ When maintaining an MVP plan with a companion questions file:
   fold them into the relevant pipeline, pass-scope, test, or success-criteria
   sections of the main doc. Avoid creating a standalone "observations" section
   unless there is no natural existing section.
+- When moving a completed TODO item into current state, link the code, test, or
+  doc that implements the completed feature instead of only describing it.
 
 ## Scope
 

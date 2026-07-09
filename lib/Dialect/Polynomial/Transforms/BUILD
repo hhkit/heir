@@ -13,6 +13,7 @@ cc_library(
     ],
     deps = [
         ":AttachNTTRoots",
+        ":PolynomialApplyCoeffToForall",
         ":PolyMulToNTT",
         ":pass_inc_gen",
         "@heir//lib/Dialect/Polynomial/IR:Dialect",
@@ -38,6 +39,27 @@ cc_library(
         "@llvm-project//mlir:IR",
         "@llvm-project//mlir:Pass",
         "@llvm-project//mlir:Support",
+        "@llvm-project//mlir:TransformUtils",
+    ],
+)
+
+cc_library(
+    name = "PolynomialApplyCoeffToForall",
+    srcs = [
+        "PolynomialApplyCoeffToForall.cpp",
+    ],
+    hdrs = [
+        "PolynomialApplyCoeffToForall.h",
+    ],
+    deps = [
+        ":pass_inc_gen",
+        "@heir//lib/Dialect/Polynomial/IR:Dialect",
+        "@llvm-project//llvm:Support",
+        "@llvm-project//mlir:IR",
+        "@llvm-project//mlir:Pass",
+        "@llvm-project//mlir:SCFDialect",
+        "@llvm-project//mlir:Support",
+        "@llvm-project//mlir:TensorDialect",
         "@llvm-project//mlir:TransformUtils",
     ],
 )

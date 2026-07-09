@@ -291,14 +291,14 @@ def run_lower(args: argparse.Namespace) -> int:
       "elapsed_seconds": getattr(gpu_result, "elapsed_seconds"),
       "stdout": str(gpu_ir),
       "stderr": str(gpu_stderr),
-      "expected_to_fail_until_gpu_pass_exists": True,
+      "may_fail_until_downstream_gpu_lowering_exists": True,
   }
   write_json(args.workdir / "lowering_report.json", report)
 
   if gpu_result.returncode != 0:
     message = (
-        "planned GPU lowering failed. This is expected until the sandbox "
-        f"{args.gpu_pass} pass and downstream GPU lowering are implemented. "
+        "planned GPU lowering failed. This may be expected until downstream "
+        "GPU lowering and execution are implemented. "
         f"See {repo_relative(gpu_stderr)} and "
         f"{repo_relative(args.workdir / 'lowering_report.json')}."
     )
@@ -390,7 +390,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
       action="store_true",
       help=(
           "Return success when the planned GPU lowering fails. Useful before "
-          "the sandbox GPU pass exists."
+          "downstream GPU lowering is implemented."
       ),
   )
   lower.set_defaults(func=run_lower)
